@@ -1,43 +1,19 @@
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
-const pino = require('pino');
+const { default: makeWASocket, useMultiFileAuthState } = require('@whiskeysockets/baileys')
 
 async function start() {
-  const { state, saveCreds } = await useMultiFileAuthState('auth');
-  const sock = makeWASocket({
-    logger: pino({ level: 'silent' }),
-    printQRInTerminal: true,
-    auth: state,
-    browser: ['KAKASHI', 'Chrome', '1.0']
-  });
-
-  sock.ev.on('creds.update', saveCreds);
-
-  sock.ev.on('connection.update', (update) => {
-    const { connection, lastDisconnect } = update;
-    if (connection === 'close') {
-      const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
-      console.log('اتقفل .. هحاول تاني');
-      if (shouldReconnect) start();
-    } else if (connection === 'open') {
-      console.log('كاكاشي اشتغل ✅');
+  const { state, saveCreds } = await useMultiFileAuthState('auth')
+  const sock = makeWASocket({ auth: state })
+  sock.ev.on('creds.update', saveCreds)
+  sock.ev.on('connection.update', (u) => {
+    console.log(u)
+  })
+  sock.ev.on('messages.upsert', async (m) => {
+    const msg = m.messages[0]
+    if (!msg.message) return
+    const text = msg.message.conversation || ''
+    if (text.toLowerCase() === 'هاي') {
+      await sock.sendMessage(msg.key.remoteJid, { text: 'اهلا بيك في كاكاشي' })
     }
-  });
-
-  sock.ev.on('messages.upsert', async ({ messages }) => {
-    const msg = messages[0];
-    if (!msg.message || msg.key.fromMe) return;
-    const from = msg.key.remoteJid;
-    const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
-    console.log('رسالة:', text);
-
-    const lower = text.toLowerCase();
-    let reply = '';
-    if (lower === 'hi' || lower === 'هاي' || lower === 'السلام عليكم') reply = 'هلا بيك في بوت كاكاشي 🥷';
-    else if (lower.includes('كاكاشي')) reply = 'انا كاكاشي .. اؤمرني 🥷';
-    else if (lower === 'منيو' || lower === 'menu') reply = 'اكتب : هاي - كاكاشي - منيو';
-    else return;
-
-    await sock.sendMessage(from, { text: reply });
-  });
+  })
 }
-start();
+start()
